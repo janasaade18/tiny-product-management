@@ -1,138 +1,122 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { supabase, type Product } from '@/lib/supabase'
+
+type Product = {
+  id: string
+  name: string
+  price: number
+  currency: string
+  images: string[]
+}
+
+const API_URL = 'https://jimmywebsitebackend.vercel.app/api/products?limit=8'
 
 export default function Home() {
   const [products, setProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
-  const [formData, setFormData] = useState({
-    name: '',
-    price: '',
-    quantity: ''
-  })
-
-  // Fetch products
-  const fetchProducts = async () => {
-    setLoading(true)
-    const { data, error } = await supabase
-      .from('products')
-      .select('*')
-      .order('created_at', { ascending: false })
-    
-    if (error) {
-      console.error('Error fetching products:', error)
-    } else {
-      setProducts(data || [])
-    }
-    setLoading(false)
-  }
-
-  // Add product
-  const addProduct = async (e: React.FormEvent) => {
-    e.preventDefault()
-    
-    const { error } = await supabase
-      .from('products')
-      .insert([
-        {
-          name: formData.name,
-          price: parseFloat(formData.price),
-          quantity: parseInt(formData.quantity)
-        }
-      ])
-
-    if (error) {
-      console.error('Error adding product:', error)
-      alert('Error adding product')
-    } else {
-      setFormData({ name: '', price: '', quantity: '' })
-      fetchProducts()
-    }
-  }
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    fetchProducts()
+    async function loadProducts() {
+      setLoading(true)
+      setError(null)
+      try {
+        const res = await fetch(API_URL)
+        if (!res.ok) throw new Error(`Request failed with status ${res.status}`)
+        const json = await res.json()
+        if (!json.success) throw new Error('Backend returned an error')
+        setProducts(json.data.products)
+      } catch (err) {
+        console.error('Error fetching products:', err)
+        setError('Could not load products right now.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    loadProducts()
   }, [])
 
   return (
-    <main className="min-h-screen p-8 max-w-4xl mx-auto">
-      <h1 className="text-4xl font-bold mb-8">Product Listing</h1>
-      
-      {/* Add Product Form */}
-      <div className="bg-white p-6 rounded-lg shadow-md mb-8">
-        <h2 className="text-2xl font-semibold mb-4">Add New Product</h2>
-        <form onSubmit={addProduct} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium mb-1">Name</label>
-            <input
-              type="text"
-              required
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">Price</label>
-            <input
-              type="number"
-              step="0.01"
-              required
-              value={formData.price}
-              onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">Quantity</label>
-            <input
-              type="number"
-              required
-              value={formData.quantity}
-              onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <button
-            type="submit"
-            className="w-full bg-blue-500 text-white py-2 px-4 rounded-md hover:bg-blue-600 transition-colors"
-          >
-            Add Product
-          </button>
-        </form>
-      </div>
+    <main className="min-h-screen bg-gray-50 p-8">
+      <div className="max-w-6xl mx-auto">
+        <h1 className="text-4xl font-bold mb-8">Products</h1>
 
-      {/* Products List */}
-      <div className="bg-white p-6 rounded-lg shadow-md">
-        <h2 className="text-2xl font-semibold mb-4">Products</h2>
-        {loading ? (
-          <p>Loading...</p>
-        ) : products.length === 0 ? (
-          <p className="text-gray-500">No products yet. Add one above!</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b">
-                  <th className="text-left py-2 px-4">Name</th>
-                  <th className="text-left py-2 px-4">Price</th>
-                  <th className="text-left py-2 px-4">Quantity</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.map((product) => (
-                  <tr key={product.id} className="border-b hover:bg-gray-50">
-                    <td className="py-2 px-4">{product.name}</td>
-                    <td className="py-2 px-4">${product.price.toFixed(2)}</td>
-                    <td className="py-2 px-4">{product.quantity}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {loading && <ProductGridSkeleton />}
+
+        {!loading && error && (
+          <div className="bg-white p-10 rounded-lg shadow-sm text-center">
+            <p className="text-gray-500">{error}</p>
+          </div>
+        )}
+
+        {!loading && !error && products.length === 0 && (
+          <div className="bg-white p-10 rounded-lg shadow-sm text-center">
+            <p className="text-gray-500">No products yet. Check back soon.</p>
+          </div>
+        )}
+
+        {!loading && !error && products.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
           </div>
         )}
       </div>
     </main>
+  )
+}
+
+function ProductCard({ product }: { product: Product }) {
+  const image = product.images?.[0]
+
+  return (
+    <div className="bg-white rounded-lg shadow-sm overflow-hidden hover:shadow-md transition-shadow group">
+      <div className="aspect-square bg-gray-100 overflow-hidden">
+        {image ? (
+          <img
+            src={image}
+            alt={product.name}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-gray-400 text-sm">
+            No image
+          </div>
+        )}
+      </div>
+      <div className="p-4">
+        <h2 className="font-medium text-gray-900 truncate">{product.name}</h2>
+        <p className="mt-1 text-lg font-semibold text-gray-900">
+          {formatPrice(product.price, product.currency)}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function formatPrice(price: number, currency: string) {
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(price)
+  } catch {
+    return `${price} ${currency}`
+  }
+}
+
+function ProductGridSkeleton() {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div key={i} className="bg-white rounded-lg shadow-sm overflow-hidden animate-pulse">
+          <div className="aspect-square bg-gray-200" />
+          <div className="p-4 space-y-2">
+            <div className="h-4 bg-gray-200 rounded w-3/4" />
+            <div className="h-5 bg-gray-200 rounded w-1/3" />
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }
